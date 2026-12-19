@@ -10,7 +10,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;800;900&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <style>
   :root{
     --bg:#08070d; --bg2:#110e1c; --ink:#efeaff; --muted:#9d95bf;
@@ -22,10 +21,7 @@
   }
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
-  /* Мобильные браузеры (Chrome на Android, Safari) сами укрупняют абзацы,
-     если блок шире экрана, — а лист A4 на телефоне всегда шире. Кнопка PDF
-     фотографирует страницу как есть: абзацы выходили вдвое крупнее полей,
-     а договор растягивался с 8 страниц до 16. Запрещаем это укрупнение. */
+  /* Не увеличивать отдельные абзацы при просмотре листа A4 на телефоне. */
   html{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adjust:100%}
   #doc,#doc *{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   /* страховка для браузеров, которые text-size-adjust игнорируют:
@@ -135,7 +131,6 @@
   .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:70;max-width:90vw;
     background:#efeaff;color:#1a0f3a;font:700 13px var(--ui);padding:11px 16px;border-radius:11px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
   .toast[hidden]{display:none}
-  body.exporting .inapp,body.exporting .toast,body.exporting .help{display:none !important}
 
   /* инструкция */
   .guide{max-width:calc(210mm + 40px);margin:18px auto 0;padding:0 20px}
@@ -195,18 +190,12 @@
   body.touch .fld:empty{min-width:80px}
   body.touch .fld:focus:empty{min-width:110px}
 
-  /* ---------- сборка PDF ---------- */
-  body.exporting{background:#fff}
-  body.exporting .orbs,body.exporting .grain,body.exporting .bar,body.exporting .guide{display:none !important}
-  body.exporting .wrap{padding:0 !important}
-  body.exporting .page{box-shadow:none !important;transform:none !important;border-radius:0}
-  body.exporting .stage{width:auto !important;height:auto !important}
-  body.exporting .fld,body.exporting .out{background:none !important;box-shadow:none !important;padding:0 !important;display:inline !important;min-width:0 !important;min-height:0 !important}
-  body.exporting .fld:empty::before{color:var(--red);border-bottom:.6pt dotted var(--red)}
-  body.exporting .out:empty::before{color:#000;font-weight:bold;font-style:normal}
-  /* html2canvas не умеет переносы по слогам и выключку по ширине */
-  body.exporting #doc{hyphens:none !important;-webkit-hyphens:none !important;text-align:left !important;text-rendering:geometricPrecision}
-  body.exporting #doc p,body.exporting #doc li,body.exporting #doc td{text-align:left !important}
+  #doc .fld,#doc .out{overflow-wrap:anywhere;max-width:100%}
+  #doc table.id,#doc table.sign{table-layout:fixed;overflow-wrap:anywhere}
+  #doc table.id th:first-child{width:42%}
+  .wrap{justify-content:safe center}
+  .stage{overflow:clip}
+  .help-box{max-height:90vh;overflow:auto}
 
   /* ---------- мобильные ---------- */
   @media screen and (max-width:760px){
@@ -214,7 +203,7 @@
   }
   @media screen and (max-width:900px){
     .wrap{padding:12px 8px 40px;justify-content:flex-start}
-    .bar{padding:8px 10px;gap:8px}
+    .bar{padding:8px 10px;gap:8px;background:rgba(10,8,18,.97)}
     .bar .kind{font-size:13px}
     .counter{order:3}
     .zoom{order:4;margin-left:auto}
@@ -225,7 +214,12 @@
   /* ---------- печать (запасной путь) ---------- */
   @page{size:A4;margin:18mm 16mm 18mm 20mm}
   @media print{
-    body{background:#fff;color:#000}
+    body{background:#fff;color:#000;min-height:0}
+    #doc{hyphens:none;-webkit-hyphens:none}
+    #doc h3:last-of-type{break-before:page;margin-top:0}
+    #doc .sigline{margin-top:12mm}
+    #doc .fld,#doc .out{outline:none !important}
+    .stage{overflow:visible !important}
     .orbs,.grain,.bar,.guide,#chooser,.inapp,.help,.toast{display:none !important}
     .wrap{padding:0 !important;display:block !important;overflow:visible !important}
     .stage{width:auto !important;height:auto !important}
@@ -255,6 +249,8 @@
     <h3 id="help-title"></h3>
     <p id="help-text"></p>
     <div class="help-btns">
+      <button type="button" id="help-print" hidden>Открыть печать</button>
+      <button type="button" id="help-share" hidden>Сохранить или отправить</button>
       <button type="button" id="help-copy">Скопировать ссылку на сайт</button>
       <button type="button" id="help-close" class="ghost">Понятно</button>
     </div>
@@ -915,7 +911,7 @@
   $('z-in').addEventListener('click',function(){setZoom(zoom+.1);});
   $('z-out').addEventListener('click',function(){setZoom(zoom-.1);});
   $('z-fit').addEventListener('click',fitWidth);
-  if(window.ResizeObserver) new ResizeObserver(function(){if(current&&!document.body.classList.contains('exporting'))applyZoom();}).observe(page);
+  if(window.ResizeObserver) new ResizeObserver(function(){if(current)applyZoom();}).observe(page);
   window.addEventListener('orientationchange',function(){setTimeout(fitWidth,250);});
 
   /* ================= TRACKOUT для аренды ================= */
@@ -943,6 +939,7 @@
     $('trk').checked=false; applyTrackout();
     $('chooser').hidden=true; $('editor').hidden=false;
     derive();
+    preparePdf().catch(function(){/* Повторим при нажатии кнопки. */});
     window.scrollTo(0,0);
     requestAnimationFrame(function(){ if(window.innerWidth<900)fitWidth(); else setZoom(1); });
     if(location.hash!=='#'+kind) history.replaceState(null,'','#'+kind);
@@ -965,31 +962,134 @@
 
   /* ================= экспорт ================= */
   function fileBase(){
-    var beat=getVal('beat')||'бит',fio=shortFio(getVal('fio'))||'покупатель';
+    var beat=getVal('beat')||'бит',fio=shortFio(getVal('fio')).replace(/\.$/,'')||'покупатель';
     return (KINDS[current].file+' — '+beat+' — '+fio).replace(/[\\/:*?"<>|]/g,'-');
   }
 
+  /* PDF собирается из текста шаблона. Прокрутка, экран и масштаб редактора
+     не участвуют в расчёте листов. Скрипты и шрифты лежат рядом с формой. */
+  var pdfReady;
+  function loadScript(name){
+    return new Promise(function(resolve,reject){
+      var script=document.createElement('script');
+      script.src='vendor/'+name+'.js';
+      script.onload=resolve;
+      script.onerror=function(){script.remove();reject(new Error(name));};
+      document.head.appendChild(script);
+    });
+  }
+  function preparePdf(){
+    if(!pdfReady){
+      pdfReady=loadScript('pdfmake-0.3.16.min').then(function(){
+        return Promise.all(['Regular','Bold','Italic'].map(function(style){
+          return loadScript('LiberationSerif-'+style);
+        }));
+      }).then(function(){
+        pdfMake.setUrlAccessPolicy(function(){return false;});
+        pdfMake.addFonts({Serif:{normal:'LiberationSerif-Regular.ttf',
+          bold:'LiberationSerif-Bold.ttf',italics:'LiberationSerif-Italic.ttf'}});
+        return pdfMake;
+      }).catch(function(error){pdfReady=null;throw error;});
+    }
+    return pdfReady;
+  }
+
+  function pdfText(root){
+    var parts=[];
+    function read(node,weight,slant){
+      if(node.nodeType===3){
+        var value=node.nodeValue.replace(/\s+/g,' ');
+        if(value)parts.push({text:value,bold:weight,italics:slant});
+      }else if(node.nodeType===1&&!node.hidden){
+        if(node.tagName==='BR'){parts.push('\n');return;}
+        var field=node.classList.contains('fld'),out=node.classList.contains('out');
+        if(field||out){
+          var input=node.textContent.trim().replace(/\s+/g,' ');
+          // Длинный e-mail или название без пробелов не должны расширять таблицу.
+          parts.push({text:input||node.dataset.ph||'____',bold:true,wordBreak:/\S{23}/.test(input)?'break-all':'normal',
+            color:!input&&field?'#b00000':'black'});
+          return;
+        }
+        var party=node.classList.contains('party');
+        node.childNodes.forEach(function(child){
+          read(child,weight||node.tagName==='B'||party,slant||node.tagName==='I');
+        });
+        if(party)parts.push('\n\n');
+      }
+    }
+    read(root,root.tagName==='TH',false);
+    return parts;
+  }
+
+  function pdfTable(table){
+    var rows=Array.from(table.rows,function(row){
+      return Array.from(row.cells,function(cell){
+        return {text:pdfText(cell),bold:cell.tagName==='TH',fillColor:cell.tagName==='TH'?'#f2f2f2':null};
+      });
+    });
+    if(table.classList.contains('sign')){
+      // Общая высота первой строки сохраняет подписи на одной горизонтали.
+      return {stack:rows.map(function(cells,i){
+        return {columns:cells,columnGap:28,margin:[0,i?36:12,0,0]};
+      }),fontSize:10.5,lineHeight:1.44,alignment:'left'};
+    }
+    return {table:{widths:[192,'*'],body:rows},fontSize:10,alignment:'left',margin:[0,0,0,8],
+      layout:{hLineWidth:function(){return .5;},vLineWidth:function(){return .5;},
+        paddingTop:function(){return 3.4;},paddingBottom:function(){return 3.4;},
+        paddingLeft:function(){return 6;},paddingRight:function(){return 6;}}};
+  }
+
+  function pdfDefinition(){
+    var content=[],heading=null;
+    function append(block,together){
+      if(heading){
+        // Заголовок остаётся с первым абзацем. Реквизиты начинаются на новом листе.
+        content.push({stack:[heading,block],unbreakable:true});
+        heading=null;
+      }else content.push(together?{stack:[block],unbreakable:true}:block);
+    }
+    function block(el){
+      if(el.hidden)return;
+      if(el.matches('h1'))append({text:el.textContent.toUpperCase(),bold:true,fontSize:13,alignment:'center',margin:[0,0,0,6]});
+      else if(el.matches('h2'))append({text:pdfText(el),fontSize:11,alignment:'center',margin:[0,0,0,3]});
+      else if(el.matches('.dalee'))append({text:pdfText(el),fontSize:10,alignment:'center',margin:[0,0,0,17]});
+      else if(el.matches('.cityrow')){
+        append({columns:[{text:el.firstElementChild.textContent,bold:true},
+                         {text:pdfText(el.lastElementChild),alignment:'right'}],margin:[0,0,0,14]});
+      }else if(el.matches('h3')){
+        var last=el.nextElementSibling&&el.nextElementSibling.matches('table.sign');
+        if(last)content.push({text:el.textContent.toUpperCase(),alignment:'center',bold:true,fontSize:11,
+          pageBreak:'before',margin:[0,0,0,10]});
+        else heading={text:el.textContent.toUpperCase(),alignment:'center',bold:true,fontSize:11,margin:[0,11,0,8]};
+      }else if(el.matches('table'))append(pdfTable(el),true);
+      else if(el.matches('ul'))Array.from(el.children).forEach(block);
+      else if(el.matches('li,p')){
+        var li=el.tagName==='LI';
+        append({text:pdfText(el),margin:[li?25.5:0,0,0,li?4.5:6.2]},el.textContent.length<460);
+      }else throw new Error('Неизвестный блок договора');
+    }
+    Array.from(doc.children).forEach(block);
+    return {pageSize:'A4',pageMargins:[56.7,51,45.4,51],content:content,
+      defaultStyle:{font:'Serif',fontSize:10.5,lineHeightMode:'css',lineHeight:1.35,alignment:'justify'}};
+  }
+
   var btnPdf=$('btn-pdf');
-  btnPdf.addEventListener('click',function(){
-    if(typeof html2pdf==='undefined'){alert('Не удалось загрузить модуль PDF (нет интернета?).\nОткроется окно печати — выбери «Сохранить как PDF».');window.print();return;}
-    var old=btnPdf.textContent,prev=zoom;
+  btnPdf.addEventListener('click',async function(){
+    if(document.activeElement)document.activeElement.blur();
+    var old=btnPdf.textContent,name=fileBase()+'.pdf';
     btnPdf.disabled=true;btnPdf.textContent='Готовлю PDF…';
-    if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
-    document.body.classList.add('exporting');page.style.transform='none';
-    function restore(){document.body.classList.remove('exporting');setZoom(prev);btnPdf.disabled=false;btnPdf.textContent=old;}
-    html2pdf().set({
-      margin:[18,20,18,16],
-      filename:fileBase()+'.pdf',
-      image:{type:'jpeg',quality:.9},
-      /* windowWidth не задаём: на телефоне он расходился с шириной окна и строки съезжали */
-      html2canvas:{scale:2,backgroundColor:'#ffffff',logging:false},
-      jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
-      pagebreak:{mode:['css','legacy'],avoid:['table','h3','li']}
-    }).from(doc).outputPdf('blob').then(function(blob){
-      restore();
-      deliver(new Blob([blob],{type:'application/pdf'}),fileBase()+'.pdf');
-    }).catch(function(err){restore();showHelp('fail','Не получилось собрать PDF: '+err);});
+    try{
+      var definition=pdfDefinition();
+      var engine=await preparePdf();
+      var blob=await engine.createPdf(definition).getBlob();
+      deliver(blob,name);
+    }catch(error){
+      showHelp('print');
+    }finally{
+      btnPdf.disabled=false;btnPdf.textContent=old;
+    }
   });
+
 
   $('btn-doc').addEventListener('click',function(){
     var css='body{font-family:"Times New Roman",serif;font-size:10.5pt;line-height:1.35;text-align:justify}'+
@@ -1009,7 +1109,8 @@
     if(city){
       var d=city.querySelector('[data-f="datefull"]'),t=document.createElement('table');
       t.setAttribute('style','width:100%;border:none');
-      t.innerHTML='<tr><td style="border:none;text-align:left;font-weight:bold">г. Екатеринбург</td><td style="border:none;text-align:right;font-weight:bold">'+(d?d.textContent:'')+'</td></tr>';
+      t.innerHTML='<tr><td style="border:none;text-align:left;font-weight:bold">г. Екатеринбург</td><td style="border:none;text-align:right;font-weight:bold"></td></tr>';
+      t.rows[0].cells[1].textContent=d?d.textContent:'';
       city.parentNode.replaceChild(t,city);
     }
     var html='<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8">'+
@@ -1035,7 +1136,7 @@
     /* на телефоне скачивание стартует не мгновенно — не отзываем ссылку раньше времени */
     setTimeout(function(){URL.revokeObjectURL(url);},120000);
   }
-  function deliver(blob,name){
+  function deliver(blob,name,retry){
     var file=null;
     try{file=new File([blob],name,{type:blob.type});}catch(e){}
     var preferShare=IN_APP||IS_IOS;
@@ -1044,7 +1145,11 @@
         toast('Готово — файл сохранён или отправлен');
       }).catch(function(err){
         if(err&&err.name==='AbortError')return;           /* человек сам закрыл меню */
-        if(IN_APP)showHelp('inapp'); else plainDownload(blob,name);
+        if(!retry&&err&&err.name==='NotAllowedError'){
+          // После долгой сборки iOS может требовать повторного нажатия.
+          $('help-share').onclick=function(){closeHelp();deliver(blob,name,true);};
+          showHelp('share');
+        }else if(IN_APP)showHelp('inapp'); else plainDownload(blob,name);
       });
       return;
     }
@@ -1066,22 +1171,28 @@
     if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(url).then(done,function(){prompt('Скопируй ссылку:',url);});}
     else prompt('Скопируй ссылку:',url);
   }
-  function showHelp(kind,extra){
+  function showHelp(kind){
     var box=$('help');
-    if(kind==='inapp'){
+    $('help-print').hidden=kind!=='print';
+    $('help-share').hidden=kind!=='share';
+    $('help-copy').hidden=kind!=='inapp';
+    if(kind==='print'){
+      $('help-title').textContent='Сохрани через печать';
+      $('help-text').textContent='Модуль PDF не загрузился или не смог собрать файл. В окне печати выбери A4 и «Сохранить как PDF». Если появятся адрес сайта и дата, отключи колонтитулы.';
+    }else if(kind==='share'){
+      $('help-title').textContent='Файл готов';
+      $('help-text').textContent='Нажми кнопку и выбери, куда сохранить договор.';
+    }else if(kind==='inapp'){
       $('help-title').textContent='Здесь файл не скачается';
       $('help-text').innerHTML='Ты открыл сайт внутри приложения — оно не умеет сохранять файлы.<br><br>'+howToOpen()+
         '<br><br>В браузере придётся заполнить договор ещё раз — это займёт минуту. Данные отсюда туда не переносятся: они нигде не хранятся.';
-      $('help-copy').hidden=false;
-    }else{
-      $('help-title').textContent='Не получилось';
-      $('help-text').innerHTML=(extra?extra+'<br><br>':'')+'Попробуй ещё раз. Если не выйдет — открой сайт в Chrome или Safari, либо напиши <b>t.me/scameikin</b>.';
-      $('help-copy').hidden=true;
     }
     box.hidden=false;
   }
-  $('help-close').addEventListener('click',function(){$('help').hidden=true;});
-  $('help').addEventListener('click',function(e){if(e.target===this)this.hidden=true;});
+  function closeHelp(){$('help').hidden=true;$('help-share').onclick=null;}
+  $('help-print').addEventListener('click',function(){closeHelp();window.print();});
+  $('help-close').addEventListener('click',closeHelp);
+  $('help').addEventListener('click',function(e){if(e.target===this)closeHelp();});
   $('help-copy').addEventListener('click',function(){copyLink(this);});
   $('inapp-copy').addEventListener('click',function(){copyLink(this);});
   $('inapp-close').addEventListener('click',function(){$('inapp').hidden=true;});
